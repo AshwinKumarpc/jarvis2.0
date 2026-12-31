@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS</title>
+<style>
+  :root { --cyan:#39d9ff; --red:#ff4d4d; --ink:#050b16; --panel:#0a1725cc; --muted:#8aafc4; --green:#3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 0%, #0b2540, #02050c 70%); color:#e8f4fb;
+         font:15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:20px 16px 40px; display:grid; gap:16px; grid-template-columns: 1fr; }
+  @media (min-width: 900px) { main { grid-template-columns: 1.3fr 1fr; } header { grid-column: 1 / -1; } }
+  header { text-align:center; }
+  h1 { margin:0; letter-spacing:.35em; color:var(--cyan); font-size:28px; font-weight:700; }
+  .sub { color:var(--muted); font-size:11px; letter-spacing:.3em; }
+  .card { background:var(--panel); border:1px solid #39d9ff22; border-radius:18px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:11px; letter-spacing:.25em; color:var(--cyan); font-weight:600; }
+  #reactor { display:block; margin:6px auto; }
+  #status { text-align:center; color:var(--cyan); letter-spacing:.2em; font-size:12px; min-height:18px; }
+  #heard { text-align:center; color:var(--muted); min-height:22px; font-style:italic; }
+  #log { height:260px; overflow:auto; display:flex; flex-direction:column; gap:8px; padding-right:4px; }
+  .m { padding:8px 12px; border-radius:12px; max-width:92%; white-space:pre-wrap; word-wrap:anywhere; }
+  .you { align-self:flex-end; background:#0e3a57; }
+  .jar { align-self:flex-start; background:#0b1d2e; border:1px solid #39d9ff33; }
+  .rem { align-self:flex-start; background:#1a1330; border:1px solid #9a7bff55; }
+  form { display:flex; gap:8px; margin-top:10px; }
+  input[type=text], input[type=password], input:not([type]), select { width:100%; background:#06121e; color:#e8f4fb; border:1px solid #39d9ff44; border-radius:10px; padding:10px 12px; font:inherit; }
+  button { background:var(--cyan); color:#001018; border:0; border-radius:10px; padding:10px 16px; font:inherit; font-weight:700; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--cyan); border:1px solid #39d9ff66; }
+  button.red { background:var(--red); }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > label { flex:1; }
+  .dev { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid #39d9ff18; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#555; flex:none; }
+  .dot.on { background:var(--green); box-shadow:0 0 8px var(--green); }
+  #drop { border:2px dashed #39d9ff55; border-radius:14px; padding:18px; text-align:center; color:var(--muted); margin-top:10px; }
+  #drop.over { border-color:var(--cyan); background:#39d9ff14; color:#fff; }
+  .hint { color:var(--muted); font-size:12px; }
+  details summary { cursor:pointer; color:var(--cyan); letter-spacing:.2em; font-size:11px; }
+  .grid { display:grid; gap:10px; margin-top:10px; }
+  .sw { display:flex; gap:10px; align-items:flex-start; }
+  .sw input { width:auto; margin-top:4px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>J.A.R.V.I.S.</h1>
+    <div class="sub">PERSONAL AI INTERFACE · <span id="devname"></span></div>
+  </header>
+
+  <section class="card">
+    <canvas id="reactor" width="260" height="260"></canvas>
+    <div id="status">READY</div>
+    <div id="heard"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="mic" style="flex:1">Start listening ("Jarvis…")</button>
+      <button class="ghost" id="mute" title="Turn spoken replies on or off">Voice on</button>
+    </div>
+    <div id="log" style="margin-top:12px"></div>
+    <form id="form">
+      <input id="text" placeholder='Type here, e.g. "send my resume to my phone" or "who won the world cup in 2022?"' autocomplete="off">
+      <button>Send</button>
+    </form>
+    <p class="hint">Try: <i>tell my phone to turn on the flashlight</i> · <i>get my latest photo from my phone</i> · <i>lock my computer</i> · <i>open YouTube</i> · or ask any question.</p>
+  </section>
+
+  <section style="display:grid; gap:16px; align-content:start">
+    <div class="card">
+      <h2>YOUR DEVICES</h2>
+      <div id="devices"><span class="hint">Loading…</span></div>
+      <div id="drop">Drop a file here to send it<br><span class="hint">to the device selected below</span></div>
+      <div class="row" style="margin-top:10px"><select id="target"></select><button class="ghost" id="pick">Choose file…</button></div>
+      <input type="file" id="file" hidden>
+    </div>
+
+    <div class="card">
+      <details id="settings">
+        <summary>SETTINGS</summary>
+        <div class="grid">
+          <label>This device's name<input id="c_device_name"></label>
+          <label>Hub address <span class="hint">(e.g. https://my-jarvis.onrender.com)</span><input id="c_hub_url"></label>
+          <label>Hub key <span class="hint">(the secret from <code>hub_server.py --init</code>)</span><input id="c_hub_key" type="password"></label>
+          <label>Anthropic API key <span class="hint">(optional, answers any question with live web search)</span><input id="c_anthropic_key" type="password"></label>
+          <label>Address me as<input id="c_honorific"></label>
+          <label class="sw"><input type="checkbox" id="c_allow_remote"><span>Let my other devices run everyday commands here (open apps, lock, volume, media).</span></label>
+          <label class="sw"><input type="checkbox" id="c_allow_sensitive"><span><b>Also</b> let them type for me, press keys, take screenshots, fetch files and shut down this computer. Only enable if every device holding your hub key is yours.</span></label>
+          <label class="sw"><input type="checkbox" id="c_web_search"><span>Use live web search for answers.</span></label>
+          <button id="save">Save settings</button>
+          <span id="saved" class="hint"></span>
+        </div>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const H = { "X-Jarvis-Local": TOKEN };
+let voiceOn = true, listening = false, rec = null, armed = false, level = 0, speaking = false;
+
+// ---------- API
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(body) } : { headers: H });
+  return r.json();
+}
+
+// ---------- chat log + speech
+function add(cls, text) {
+  const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9;
+}
+function say(text) {
+  if (!voiceOn || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.pitch = 0.9;
+  u.onstart = () => { speaking = true; if (rec) try { rec.stop(); } catch (e) {} };
+  u.onend = u.onerror = () => { speaking = false; };
+  speechSynthesis.speak(u);
+}
+async function ask(text) {
+  if (!text.trim()) return;
+  add("you", text); $("status").textContent = "THINKING…";
+  try { const r = await api("/api/ask", { text }); add("jar", r.reply); say(r.reply); }
+  catch (e) { add("jar", "I couldn't reach the local JARVIS service."); }
+  $("status").textContent = listening ? "LISTENING" : "READY";
+}
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value; $("text").value = ""; ask(t); };
+$("mute").onclick = () => { voiceOn = !voiceOn; $("mute").textContent = voiceOn ? "Voice on" : "Voice off"; if (!voiceOn) speechSynthesis.cancel(); };
+
+// ---------- wake word + voice
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $("mic").disabled = true; $("mic").textContent = "Voice needs Chrome or Edge (typing still works)"; }
+$("mic").onclick = () => { listening ? stopListening() : startListening(); };
+function startListening() {
+  listening = true; $("mic").textContent = "Stop listening"; $("status").textContent = "LISTENING";
+  rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || "en-US";
+  rec.onresult = ev => {
+    let interim = "", final = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const t = ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) final += t; else interim += t;
+    }
+    $("heard").textContent = interim || final;
+    if (final) onHeard(final.trim());
+  };
+  rec.onend = () => { if (listening && !speaking) setTimeout(() => { try { rec.start(); } catch (e) {} }, 300);
+                      else if (listening) setTimeout(() => { try { rec.start(); } catch (e) {} }, 1500); };
+  rec.onerror = () => {};
+  try { rec.start(); } catch (e) {}
+}
+function stopListening() { listening = false; armed = false; $("mic").textContent = 'Start listening ("Jarvis…")'; $("status").textContent = "READY"; $("heard").textContent = ""; try { rec.stop(); } catch (e) {} }
+function onHeard(text) {
+  const m = text.match(/\b(?:jarvis|jarves|jarvas|garvis|charvis|jervis)\b[ ,.:!?]*(.*)$/i);
+  if (m) { const cmd = m[1].trim(); if (cmd) { armed = false; ask(cmd); } else { armed = true; say("Yes?"); add("jar", "Yes?"); } }
+  else if (armed) { armed = false; ask(text); }
+}
+
+// ---------- devices, files
+function renderDevices(state) {
+  $("devname").textContent = state.config.device_name || "";
+  const box = $("devices"), sel = $("target"); box.innerHTML = ""; sel.innerHTML = "";
+  if (!state.configured) { box.innerHTML = '<span class="hint">No hub yet. Open Settings and add your hub address and key to link your devices.</span>'; return; }
+  if (!state.connected) box.innerHTML = '<div class="hint">Connecting to your hub…</div>';
+  if (!state.devices.length) box.innerHTML += '<span class="hint">No other devices yet. Install JARVIS on your phone and enter the same hub key.</span>';
+  state.devices.forEach(d => {
+    const row = document.createElement("div"); row.className = "dev";
+    row.innerHTML = `<span class="dot ${d.online ? "on" : ""}"></span><div style="flex:1"><b></b><div class="hint"></div></div>`;
+    row.querySelector("b").textContent = d.name; row.querySelector(".hint").textContent = d.type + (d.online ? " · online" : " · offline");
+    box.appendChild(row);
+    const o = document.createElement("option"); o.value = d.id; o.textContent = d.name; sel.appendChild(o);
+  });
+}
+async function refresh() { try { const s = await api("/api/state"); renderDevices(s); fillSettings(s.config); } catch (e) {} }
+function fillSettings(c) {
+  if (document.activeElement && document.getElementById("settings").contains(document.activeElement)) return;
+  for (const k of ["device_name", "hub_url", "hub_key", "anthropic_key", "honorific"]) $("c_" + k).value = c[k] || "";
+  for (const k of ["allow_remote", "allow_sensitive", "web_search"]) $("c_" + k).checked = !!c[k];
+}
+async function sendFile(f) {
+  const to = $("target").value; if (!to) { add("jar", "Pick a device first."); return; }
+  add("jar", `Sending ${f.name}…`);
+  const r = await fetch("/api/send-file", { method: "POST", headers: { ...H, "X-To": to, "X-Filename": f.name }, body: f });
+  add("jar", r.ok ? `${f.name} is on its way.` : "Sending failed.");
+}
+const drop = $("drop");
+["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { for (const f of e.dataTransfer.files) sendFile(f); });
+$("pick").onclick = () => $("file").click();
+$("file").onchange = e => { for (const f of e.target.files) sendFile(f); e.target.value = ""; };
+
+$("save").onclick = async () => {
+  const body = {}; for (const k of ["device_name", "hub_url", "hub_key", "anthropic_key", "honorific"]) body[k] = $("c_" + k).value;
+  for (const k of ["allow_remote", "allow_sensitive", "web_search"]) body[k] = $("c_" + k).checked;
+  await api("/api/config", body); $("saved").textContent = "Saved."; setTimeout(() => $("saved").textContent = "", 2500); refresh();
+};
+
+// ---------- live events from the hub
+const es = new EventSource("/api/events?token=" + encodeURIComponent(TOKEN));
+es.onmessage = e => { const ev = JSON.parse(e.data); add("rem", ev.text); if (ev.kind === "remote") say(ev.text); if (ev.kind === "status") refresh(); };
+setInterval(refresh, 6000); refresh();
+
+// ---------- arc reactor
+const cv = $("reactor"), cx = cv.getContext("2d"); let a = 0;
+function draw() {
+  a += 0.01; const w = 260, c = w / 2, col = "#39d9ff";
+  cx.clearRect(0, 0, w, w);
+  cx.strokeStyle = col + "44"; cx.lineWidth = 2; cx.beginPath(); cx.arc(c, c, 124, 0, 7); cx.stroke();
+  cx.save(); cx.translate(c, c); cx.rotate(a); cx.setLineDash([14, 12]); cx.strokeStyle = col + "bb"; cx.lineWidth = 3;
+  cx.beginPath(); cx.arc(0, 0, 112, 0, 7); cx.stroke(); cx.restore();
+  cx.save(); cx.translate(c, c); cx.rotate(-a * 0.7); cx.strokeStyle = col; cx.lineWidth = 6; cx.lineCap = "round";
+  for (let i = 0; i < 3; i++) { cx.beginPath(); cx.arc(0, 0, 92, i * 2.094, i * 2.094 + 1.2); cx.stroke(); } cx.restore();
+  const pulse = 1 + 0.07 * Math.sin(a * 6) + (listening ? 0.08 : 0);
+  cx.strokeStyle = col + "88"; cx.lineWidth = 2; cx.beginPath(); cx.arc(c, c, 62 * pulse, 0, 7); cx.stroke();
+  const g = cx.createRadialGradient(c, c, 2, c, c, 52 * pulse); g.addColorStop(0, "#fff"); g.addColorStop(0.4, col); g.addColorStop(1, "#39d9ff00");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(c, c, 52 * pulse, 0, 7); cx.fill();
+  requestAnimationFrame(draw);
+}
+draw();
+</script>
+</body>
+</html>
